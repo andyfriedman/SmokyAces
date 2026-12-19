@@ -1,0 +1,31 @@
+@inject IJSRuntime Js
+<section class="window log @(_open ? "" : "closed")">
+    <header @onclick="() => _open = !_open"><span>Event Log</span><i>@(_open ? "–" : "+")</i></header>
+    @if (_open)
+    {
+        <div class="scroll" id="log-scroll">
+            @foreach (var l in Game.Log)
+            {
+                <p class="k-@l.Kind" @key="l.Id">@l.Text</p>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GameClient Game { get; set; } = default!;
+    private int _lastId = -1;
+    private bool _open = true;
+
+    protected override async Task OnInitializedAsync() => _open = !await Js.InvokeAsync<bool>("smokyIsNarrow");
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        int last = Game.Log.Count == 0 ? 0 : Game.Log[^1].Id;
+        if (last != _lastId)
+        {
+            _lastId = last;
+            await Js.InvokeVoidAsync("smokyScrollBottom", "log-scroll");
+        }
+    }
+}

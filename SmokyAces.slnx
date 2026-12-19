@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SmokyAces.Client/SmokyAces.Client.csproj" />
+    <Project Path="src/SmokyAces.Contracts/SmokyAces.Contracts.csproj" />
+    <Project Path="src/SmokyAces.Engine/SmokyAces.Engine.csproj" />
+    <Project Path="src/SmokyAces.Server/SmokyAces.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SmokyAces.Engine.Tests/SmokyAces.Engine.Tests.csproj" />
+  </Folder>
+</Solution>

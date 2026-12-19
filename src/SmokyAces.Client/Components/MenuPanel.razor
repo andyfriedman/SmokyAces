@@ -1,0 +1,51 @@
+@inject IJSRuntime Js
+<div class="menu-wrap">
+    <div class="menu">
+        <div class="sunburst"></div>
+        <h1 class="logo">Smoky <b>Aces</b></h1>
+        <p class="tag">Texas Hold 'Em &middot; Back Room &middot; Est. 1974</p>
+
+        <label class="field">
+            <span>Your name</span>
+            <input maxlength="@Limits.NameLength" placeholder="Fast Eddie" @bind="_name" @bind:event="oninput" />
+        </label>
+
+        <div class="btn-row">
+            <button class="btn gold" disabled="@(!CanGo)" @onclick="Solo">Play Solo</button>
+            <button class="btn orange" disabled="@(!CanGo)" @onclick="Create">Create Table</button>
+        </div>
+
+        <div class="join-row">
+            <input class="code-input" inputmode="numeric" maxlength="@Limits.CodeLength" placeholder="000000"
+                   @bind="_code" @bind:event="oninput" @onkeydown="OnKey" />
+            <button class="btn avocado" disabled="@(!CanJoin)" @onclick="Join">Join Table</button>
+        </div>
+
+        @if (Game.Error is { } error)
+        {
+            <p class="error">@error</p>
+        }
+        <p class="fine">Solo seats you against three house players. A table takes up to four people. Everyone starts with $@Limits.StartingChips.</p>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameClient Game { get; set; } = default!;
+    [Parameter] public bool Ready { get; set; }
+    private string _name = "";
+    private string _code = "";
+
+    private bool CanGo => Ready && !Game.Busy && _name.Trim().Length > 0;
+    private bool CanJoin => CanGo && _code.Length == Limits.CodeLength && _code.All(char.IsAsciiDigit);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _name = await Js.InvokeAsync<string?>("localStorage.getItem", "smokyaces.name") ?? "";
+    }
+
+    private async Task Remember() => await Js.InvokeVoidAsync("localStorage.setItem", "smokyaces.name", _name.Trim());
+    private async Task Solo() { await Remember(); await Game.CreateAsync(_name.Trim(), true); }
+    private async Task Create() { await Remember(); await Game.CreateAsync(_name.Trim(), false); }
+    private async Task Join() { await Remember(); await Game.JoinAsync(_name.Trim(), _code); }
+    private async Task OnKey(KeyboardEventArgs e) { if (e.Key == "Enter" && CanJoin) await Join(); }
+}

@@ -1,0 +1,92 @@
+@using SmokyAces.Engine
+@{
+    var s = Game.State!;
+    var me = Game.Me;
+}
+<div class="hud">
+    <div class="topbar">
+        <div class="pot">
+            <small>POT</small>
+            <strong>$@((s.Pot + s.Players.Sum(p => p?.Bet ?? 0)).ToString("N0"))</strong>
+        </div>
+        <div class="info">
+            <span>Hand #@s.HandNumber</span>
+            <span>@StageName</span>
+            <span>Blinds $@s.SmallBlind / $@s.BigBlind</span>
+            @if (!s.Solo) { <span class="code">Table @s.Code</span> }
+        </div>
+        <div class="tools">
+            <button class="btn small ghost" @onclick="Game.ToggleMuteAsync">@(Game.Muted ? "Sound off" : "Sound on")</button>
+            <button class="btn small ghost" @onclick="Game.LeaveAsync">Leave</button>
+        </div>
+    </div>
+
+    @foreach (var p in s.Players)
+    {
+        if (p is not null) { <SeatPanel Game="Game" Player="p" TimeLeft="TurnSecondsLeft" /> }
+    }
+
+    @if (Game.Banner is { } banner)
+    {
+        <div class="banner" @key="Game.BannerId">@banner</div>
+    }
+
+    @if (me is not null && s.Phase == Phase.Playing && !me.Busted)
+    {
+        <div class="hand-hint">
+            @if (me.Cards.Length == 2 && !me.Folded)
+            {
+                <span class="cards">@foreach (var c in me.Cards) { <b class="@(IsRed(c) ? "red" : "")">@Label(c)</b> }</span>
+                <span>@HandText(me)</span>
+            }
+        </div>
+    }
+
+    @if (s.Phase == Phase.Playing) { <ActionBar Game="Game" /> }
+
+    @if (s.Phase == Phase.GameOver)
+    {
+        <div class="menu-wrap over">
+            <div class="menu">
+                <h2 class="logo small">@(s.Winner == me?.Name ? "You cleaned them out!" : "Game over")</h2>
+                <p class="tag">@s.Winner takes the whole table.</p>
+                <div class="btn-row">
+                    @if (s.MySeat == s.HostSeat) { <button class="btn gold" @onclick="Game.PlayAgainAsync">Play Again</button> }
+                    else { <p class="fine">Waiting for the host to deal another game…</p> }
+                    <button class="btn ghost" @onclick="Game.LeaveAsync">Leave</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <LogPanel Game="Game" />
+    <ChatPanel Game="Game" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameClient Game { get; set; } = default!;
+    [Parameter] public double TurnSecondsLeft { get; set; }
+
+    private string StageName => Game.State!.Stage switch
+    {
+        "Preflop" => "Pre-flop", "Flop" => "Flop", "Turn" => "Turn", "River" => "River", "Done" => "Showdown", _ => "",
+    };
+
+    private static bool IsRed(int c) => CardCode.Suit(c) is 1 or 2;
+    private static string Label(int c) => c < 0 ? "?" : "23456789TJQKA"[CardCode.Rank(c) - 2].ToString().Replace("T", "10") + "♣♦♥♠"[CardCode.Suit(c)];
+
+    private string HandText(PlayerView me)
+    {
+        var board = Game.State!.Board;
+        if (board.Length >= 3 && me.Cards.All(c => c >= 0))
+        {
+            var rank = HandEvaluator.Evaluate([.. me.Cards, .. board]);
+            return "You have " + rank.Name;
+        }
+        if (me.Cards.Any(c => c < 0)) return "";
+        int a = CardCode.Rank(me.Cards[0]), b = CardCode.Rank(me.Cards[1]);
+        bool suited = CardCode.Suit(me.Cards[0]) == CardCode.Suit(me.Cards[1]);
+        if (a == b) return "Pocket pair";
+        return (suited ? "Suited" : "Offsuit") + (Math.Abs(a - b) == 1 ? " connectors" : "");
+    }
+}

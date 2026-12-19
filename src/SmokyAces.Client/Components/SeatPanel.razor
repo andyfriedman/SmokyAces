@@ -1,0 +1,36 @@
+@{
+    var p = Player;
+    var s = Game.State!;
+    bool acting = s.ActingSeat == p.Seat && s.Phase == Phase.Playing;
+}
+<div class="seat slot-@Slot @(acting ? "acting" : "") @(p.Folded ? "folded" : "") @(p.Busted ? "busted" : "") @(p.Seat == s.MySeat ? "me" : "")">
+    <div class="name">
+        @p.Name
+        @if (p.IsDealer) { <span class="badge dealer" title="Dealer">D</span> }
+        @if (p.IsSmallBlind) { <span class="badge blind">SB</span> }
+        @if (p.IsBigBlind) { <span class="badge blind">BB</span> }
+    </div>
+    <div class="chips">$@p.Chips.ToString("N0")</div>
+    <div class="status">
+        @if (p.Busted) { <span>Out</span> }
+        else if (!p.Connected) { <span class="warn">Disconnected</span> }
+        else if (p.Folded) { <span>Folded</span> }
+        else if (p.AllIn) { <span class="allin">All in</span> }
+        else if (p.HandName is { } hn) { <span class="hand">@(hn.StartsWith("a ") ? hn[2..] : hn)</span> }
+        else if (acting) { <span class="think">@(p.Seat == s.MySeat ? "Your move" : "Thinking…")</span> }
+        else if (p.LastAction is { } la && s.Stage != "Done") { <span>@la</span> }
+        else { <span>&nbsp;</span> }
+    </div>
+    @if (p.Bet > 0) { <div class="bet">Bet $@p.Bet</div> }
+    @if (acting)
+    {
+        <div class="timer"><i style="width:@(Math.Clamp(TimeLeft / Limits.TurnSeconds * 100, 0, 100).ToString("0"))%"></i></div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameClient Game { get; set; } = default!;
+    [Parameter, EditorRequired] public PlayerView Player { get; set; } = default!;
+    [Parameter] public double TimeLeft { get; set; }
+    private int Slot => (Player.Seat - Game.State!.MySeat + Limits.Seats) % Limits.Seats;
+}

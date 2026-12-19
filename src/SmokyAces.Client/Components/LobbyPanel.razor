@@ -1,0 +1,52 @@
+@inject IJSRuntime Js
+<div class="menu-wrap">
+    <div class="menu lobby">
+        <h2 class="logo small">Smoky <b>Aces</b></h2>
+        <p class="tag">Share this invite code with your friends</p>
+        <div class="invite" title="Click to copy" @onclick="Copy">
+            @foreach (var ch in State.Code) { <span>@ch</span> }
+        </div>
+        <p class="copied">@(_copied ? "Copied!" : "Click the code to copy it")</p>
+
+        <ul class="seats">
+            @for (int i = 0; i < Limits.Seats; i++)
+            {
+                var p = State.Players[i];
+                <li class="@(p is null ? "empty" : "taken")">
+                    @if (p is null) { <span class="who">Waiting for a player…</span> }
+                    else
+                    {
+                        <span class="who">@p.Name @(i == State.MySeat ? "(you)" : "")</span>
+                        @if (i == State.HostSeat) { <em>host</em> }
+                        @if (!p.Connected) { <em class="warn">offline</em> }
+                    }
+                </li>
+            }
+        </ul>
+
+        <div class="btn-row">
+            @if (State.MySeat == State.HostSeat)
+            {
+                <button class="btn gold" disabled="@(State.Players.Count(p => p is not null) < 2)" @onclick="Game.StartAsync">
+                    @(State.Players.Count(p => p is not null) < 2 ? "Need 2+ players" : "Deal 'em!")
+                </button>
+            }
+            else
+            {
+                <p class="fine">Waiting for the host to start the game…</p>
+            }
+            <button class="btn ghost" @onclick="Game.LeaveAsync">Leave</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameClient Game { get; set; } = default!;
+    private TableView State => Game.State!;
+    private bool _copied;
+
+    private async Task Copy()
+    {
+        try { await Js.InvokeVoidAsync("navigator.clipboard.writeText", State.Code); _copied = true; } catch { }
+    }
+}

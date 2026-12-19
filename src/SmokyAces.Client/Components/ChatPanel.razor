@@ -1,0 +1,43 @@
+@inject IJSRuntime Js
+<section class="window chat @(_open ? "" : "closed")">
+    <header @onclick="() => _open = !_open"><span>Table Talk</span><i>@(_open ? "–" : "+")</i></header>
+    @if (_open)
+    {
+        <div class="scroll" id="chat-scroll">
+            @foreach (var m in Game.Chat)
+            {
+                <p class="@(m.Seat == Game.MySeat ? "mine" : "")"><b>@m.Name:</b> @m.Text</p>
+            }
+            @if (Game.Chat.Count == 0) { <p class="hint">Say something to the table.</p> }
+        </div>
+        <form @onsubmit="Send" @onsubmit:preventDefault>
+            <input maxlength="@Limits.ChatLength" placeholder="Type a message…" @bind="_text" @bind:event="oninput" autocomplete="off" />
+            <button class="btn small gold" disabled="@(_text.Trim().Length == 0)">Send</button>
+        </form>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GameClient Game { get; set; } = default!;
+    private string _text = "";
+    private bool _open = true;
+
+    protected override async Task OnInitializedAsync() => _open = !await Js.InvokeAsync<bool>("smokyIsNarrow");
+    private int _seen;
+
+    private async Task Send()
+    {
+        var text = _text.Trim();
+        _text = "";
+        if (text.Length > 0) await Game.ChatAsync(text);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Game.Chat.Count != _seen)
+        {
+            _seen = Game.Chat.Count;
+            await Js.InvokeVoidAsync("smokyScrollBottom", "chat-scroll");
+        }
+    }
+}

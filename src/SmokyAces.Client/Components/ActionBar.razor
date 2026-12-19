@@ -1,0 +1,62 @@
+@{
+    var s = Game.State!;
+    bool mine = Game.MyTurn;
+    int pot = s.Pot + s.Players.Sum(p => p?.Bet ?? 0);
+}
+<div class="actions @(mine ? "live" : "")">
+    @if (!mine)
+    {
+        <p class="waiting">
+            @if (Game.Me is { Busted: true }) { <span>You're out of chips. Stick around and watch the sharks.</span> }
+            else if (Game.Me is { Folded: true }) { <span>You folded. Waiting for the hand to finish…</span> }
+            else if (s.ActingSeat >= 0 && s.Players[s.ActingSeat] is { } actor) { <span>Waiting for <b>@actor.Name</b>…</span> }
+            else { <span>The dealer is working…</span> }
+        </p>
+    }
+    else
+    {
+        bool allInCall = s.ToCall >= (Game.Me?.Chips ?? 0);
+        <div class="row">
+            <button class="btn red" @onclick="Fold">Fold</button>
+            @if (s.CanCheck) { <button class="btn gold" @onclick="Check">Check</button> }
+            else { <button class="btn gold" @onclick="Call">@(allInCall ? $"All in ${s.ToCall}" : $"Call ${s.ToCall}")</button> }
+            @if (s.CanRaise)
+            {
+                <button class="btn orange" @onclick="Raise">@RaiseLabel</button>
+            }
+        </div>
+        @if (s.CanRaise)
+        {
+            <div class="row slider">
+                <button class="btn tiny" @onclick="() => Set(s.MinRaiseTo)">Min</button>
+                <button class="btn tiny" @onclick="() => Set(s.CurrentBet + pot / 2)">½ Pot</button>
+                <button class="btn tiny" @onclick="() => Set(s.CurrentBet + pot)">Pot</button>
+                <input type="range" min="@s.MinRaiseTo" max="@s.MaxRaiseTo" step="5" value="@RaiseTo" @oninput="OnSlide" />
+                <button class="btn tiny" @onclick="() => Set(s.MaxRaiseTo)">All in</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameClient Game { get; set; } = default!;
+    private int _raiseTo;
+    private (int, int, int) _key;
+
+    private TableView S => Game.State!;
+    private int RaiseTo => Math.Clamp(_raiseTo, S.MinRaiseTo, Math.Max(S.MinRaiseTo, S.MaxRaiseTo));
+    private string RaiseLabel => RaiseTo >= S.MaxRaiseTo ? $"All in ${S.MaxRaiseTo}" : S.CurrentBet == 0 ? $"Bet ${RaiseTo}" : $"Raise to ${RaiseTo}";
+
+    protected override void OnParametersSet()
+    {
+        var key = (S.HandNumber, S.ActingSeat, S.CurrentBet);
+        if (key != _key) { _key = key; _raiseTo = S.MinRaiseTo; }
+    }
+
+    private void Set(int amount) => _raiseTo = Math.Clamp(amount / 5 * 5, S.MinRaiseTo, S.MaxRaiseTo);
+    private void OnSlide(ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var v)) _raiseTo = v; }
+    private Task Fold() => Game.ActAsync(ActionKind.Fold);
+    private Task Check() => Game.ActAsync(ActionKind.Check);
+    private Task Call() => Game.ActAsync(ActionKind.Call);
+    private Task Raise() => Game.ActAsync(ActionKind.Raise, RaiseTo);
+}

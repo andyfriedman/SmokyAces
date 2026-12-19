@@ -1,0 +1,77 @@
+@page "/"
+@implements IAsyncDisposable
+@inject GameClient Game
+@inject TableStage Stage
+
+<PageTitle>Smoky Aces · Texas Hold 'Em</PageTitle>
+
+@if (Game.State is null)
+{
+    <MenuPanel Game="Game" Ready="_connected" />
+}
+else if (Game.State.Phase == Phase.Lobby)
+{
+    <LobbyPanel Game="Game" />
+    <ChatPanel Game="Game" />
+}
+else
+{
+    <TableHud Game="Game" TurnSecondsLeft="_turnLeft" />
+}
+
+@if (Game.Error is { } error && Game.State is not null)
+{
+    <div class="toast-error" @onclick="Game.ClearError">@error</div>
+}
+@if (Stage.Error is { } stageError)
+{
+    <div class="toast-error stage-problem" role="status" title="Click to dismiss" @onclick="Stage.ClearError">@stageError</div>
+}
+
+@code {
+    private bool _connected;
+    private double _turnLeft;
+    private DateTime _turnStart;
+    private (int Hand, string Stage, int Seat, int Pot) _turnKey;
+    private PeriodicTimer? _timer;
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        Game.Changed += OnChanged;
+        await Stage.InitAsync("stage");
+        try { await Game.ConnectAsync(); _connected = true; }
+        catch (Exception ex) { Game.ClearError(); _connected = true; Console.Error.WriteLine(ex.Message); }
+        StateHasChanged();
+        _ = TickAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task TickAsync()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        try
+        {
+            while (await _timer.WaitForNextTickAsync(_cts.Token))
+            {
+                if (Game.State is not { Phase: Phase.Playing } s || s.ActingSeat < 0) { _turnLeft = 0; continue; }
+                var key = (s.HandNumber, s.Stage, s.ActingSeat, s.Pot + s.CurrentBet);
+                if (key != _turnKey) { _turnKey = key; _turnStart = DateTime.UtcNow; }
+                if (Game.Animating) { _turnStart = DateTime.UtcNow; }
+                _turnLeft = Math.Max(0, Limits.TurnSeconds - (DateTime.UtcNow - _turnStart).TotalSeconds);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Game.Changed -= OnChanged;
+        _cts.Cancel();
+        _timer?.Dispose();
+        await ValueTask.CompletedTask;
+    }
+}

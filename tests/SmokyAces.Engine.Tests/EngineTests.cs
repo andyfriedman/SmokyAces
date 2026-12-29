@@ -40,7 +40,7 @@ public class TableTests
 {
     static PokerTable Make(int players, int seed = 1)
     {
-        var t = new PokerTable(new Random(seed));
+        var t = new PokerTable(new Random(seed).Shuffle);
         for (int i = 0; i < players; i++)
         {
             t.Seats[i].Occupied = true; t.Seats[i].Name = "P" + i; t.Seats[i].Chips = 1000;
@@ -92,13 +92,29 @@ public class TableTests
         Assert.NotNull(err);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(4)]
+    [InlineData(99)]
+    public void UnknownActionIsRejectedAndKeepsTheTurn(int kind)
+    {
+        var t = Make(3);
+        t.BeginHand();
+        int seat = t.ActingSeat;
+        var (events, err) = t.Apply(seat, (ActionKind)kind);
+        Assert.Null(events);
+        Assert.NotNull(err);
+        Assert.Equal(seat, t.ActingSeat);
+        Assert.False(t.Seats[seat].Acted);
+    }
+
     [Fact]
     public void RandomPlayConservesChipsAndTerminates()
     {
         for (int seed = 0; seed < 200; seed++)
         {
             var rng = new Random(seed);
-            var t = new PokerTable(rng);
+            var t = new PokerTable(rng.Shuffle);
             int n = 2 + seed % 3;
             for (int i = 0; i < n; i++) { t.Seats[i].Occupied = true; t.Seats[i].Name = "P" + i; t.Seats[i].Chips = 200 + rng.Next(8) * 150; }
             int total = t.Seats.Sum(s => s.Chips);
@@ -139,10 +155,44 @@ public class TableTests
     }
 
     [Fact]
+    public void EachHandShufflesAFullDeckAndDealsFromTheTop()
+    {
+        var decks = new List<int[]>();
+        var t = new PokerTable(deck => { decks.Add([.. deck]); Array.Reverse(deck); });
+        for (int i = 0; i < 2; i++) { t.Seats[i].Occupied = true; t.Seats[i].Name = "P" + i; t.Seats[i].Chips = 1000; }
+        for (int hand = 0; hand < 2; hand++)
+        {
+            t.BeginHand();
+            Assert.Equal([51, 49], t.Seats[t.SmallBlindSeat].Hole);
+            Assert.Equal([50, 48], t.Seats[t.BigBlindSeat].Hole);
+            t.Apply(t.ActingSeat, ActionKind.Fold);
+        }
+        Assert.Equal(2, decks.Count);
+        Assert.All(decks, d => Assert.Equal(Enumerable.Range(0, 52), d));
+    }
+
+    [Fact]
+    public void DefaultShuffleDealsEveryCardAboutEquallyOften()
+    {
+        const int hands = 26_000;   // 4 hole cards a hand, so each card is expected 2000 times
+        var seen = new int[52];
+        for (int hand = 0; hand < hands; hand++)
+        {
+            var t = new PokerTable();
+            for (int i = 0; i < 2; i++) { t.Seats[i].Occupied = true; t.Seats[i].Name = "P" + i; t.Seats[i].Chips = 1000; }
+            t.BeginHand();
+            var dealt = t.Seats.SelectMany(s => s.Hole).ToArray();
+            Assert.Equal(4, dealt.Distinct().Count());
+            foreach (int card in dealt) seen[card]++;
+        }
+        Assert.All(seen, n => Assert.InRange(n, 1650, 2350));   // about 8 standard deviations either way
+    }
+
+    [Fact]
     public void BotsFinishHands()
     {
         var rng = new Random(3);
-        var t = new PokerTable(rng);
+        var t = new PokerTable(rng.Shuffle);
         var brains = new BotBrain[4];
         for (int i = 0; i < 4; i++) { t.Seats[i].Occupied = true; t.Seats[i].Name = "B" + i; t.Seats[i].Chips = 1000; brains[i] = BotBrain.Create(rng); }
         for (int hand = 0; hand < 25 && t.Participants.Count() > 1; hand++)

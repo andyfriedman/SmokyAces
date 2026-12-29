@@ -34,8 +34,7 @@ public sealed class Room : IDisposable
     private readonly List<ChatMessage> _chat = [];
     private readonly List<LogLine> _log = [];
     private readonly HashSet<int> _revealed = [];
-    private readonly Random _rng = new();
-    private readonly PokerTable _table;
+    private readonly PokerTable _table = new();
 
     private TaskCompletionSource<(ActionKind, int)>? _pending;
     private int _pendingSeat = -1;
@@ -53,7 +52,6 @@ public sealed class Room : IDisposable
     public Room(string code, bool solo, IHubContext<GameHub> hub)
     {
         (Code, Solo, _hub) = (code, solo, hub);
-        _table = new PokerTable(_rng);
         _ = Task.Run(PumpOutboxAsync);
     }
 
@@ -87,14 +85,14 @@ public sealed class Room : IDisposable
     {
         var s = _table.Seats[seat];
         s.Occupied = true; s.Name = name; s.IsBot = bot; s.Chips = Limits.StartingChips; s.Busted = false;
-        _brains[seat] = bot ? BotBrain.Create(_rng) : null;
+        _brains[seat] = bot ? BotBrain.Create(Random.Shared) : null;
     }
 
     public void AddBots()
     {
         lock (_gate)
         {
-            var names = BotNames.Where(n => !_table.Seats.Any(s => s.Occupied && s.Name == n)).OrderBy(_ => _rng.Next()).ToList();
+            var names = BotNames.Where(n => !_table.Seats.Any(s => s.Occupied && s.Name == n)).OrderBy(_ => Random.Shared.Next()).ToList();
             for (int seat = 0; seat < Limits.Seats; seat++)
             {
                 if (_members[seat] is not null || _table.Seats[seat].Occupied) continue;
@@ -155,7 +153,7 @@ public sealed class Room : IDisposable
                 _members[seat] = null;
                 var s = _table.Seats[seat];
                 s.IsBot = true; s.Name = name + " (bot)";
-                _brains[seat] = BotBrain.Create(_rng);
+                _brains[seat] = BotBrain.Create(Random.Shared);
                 Log("join", $"{name} leaves. A house player takes the seat.");
                 if (_pendingSeat == seat) _pending?.TrySetResult(BotChoice(seat));
                 if (HostSeat == seat)
@@ -251,16 +249,16 @@ public sealed class Room : IDisposable
         if (Interlocked.Increment(ref _repliesInFlight) > 4) { Interlocked.Decrement(ref _repliesInFlight); return; }
         try
         {
-            if (_rng.NextDouble() < 0.12) return;   // sometimes they just ignore you
+            if (Random.Shared.NextDouble() < 0.12) return;   // sometimes they just ignore you
             List<int> bots;
-            lock (_gate) bots = _table.Seats.Where(s => s.Occupied && s.IsBot).Select(s => s.Index).OrderBy(_ => _rng.Next()).ToList();
+            lock (_gate) bots = _table.Seats.Where(s => s.Occupied && s.IsBot).Select(s => s.Index).OrderBy(_ => Random.Shared.Next()).ToList();
             if (bots.Count == 0) return;
-            int count = _rng.NextDouble() < 0.6 ? 1 : Math.Min(bots.Count, _rng.NextDouble() < 0.7 ? 2 : 3);
+            int count = Random.Shared.NextDouble() < 0.6 ? 1 : Math.Min(bots.Count, Random.Shared.NextDouble() < 0.7 ? 2 : 3);
             var used = new HashSet<string>();
             for (int i = 0; i < count; i++)
             {
-                await Task.Delay(1200 + _rng.Next(2600), _cts.Token);
-                string reply = ChatBanter.Reply(text, sender, _rng, used);
+                await Task.Delay(1200 + Random.Shared.Next(2600), _cts.Token);
+                string reply = ChatBanter.Reply(text, sender, Random.Shared, used);
                 lock (_gate) Post(bots[i], reply);
             }
         }
@@ -348,7 +346,7 @@ public sealed class Room : IDisposable
         var s = _table.Seats[seat];
         if (s.IsBot)
         {
-            await Task.Delay(900 + _rng.Next(1300), ct);
+            await Task.Delay(900 + Random.Shared.Next(1300), ct);
             lock (_gate) return BotChoice(seat);
         }
 
@@ -385,7 +383,7 @@ public sealed class Room : IDisposable
 
     private (ActionKind, int) BotChoice(int seat)
     {
-        var brain = _brains[seat] ?? BotBrain.Create(_rng);
+        var brain = _brains[seat] ?? BotBrain.Create(Random.Shared);
         var (k, amt) = brain.Decide(_table, seat);
         if (k == ActionKind.Check && !_table.CanCheck(seat)) k = ActionKind.Call;
         return (k, amt);

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using SmokyAces.Contracts;
 
 namespace SmokyAces.Engine;
@@ -35,7 +36,7 @@ public sealed class PokerTable
     public const int ShuffleMs = 2000;
     public const int DealMs = 300;
 
-    private readonly Random _rng;
+    private readonly Action<int[]> _shuffle;
     private int[] _deck = [];
     private int _deckPos;
 
@@ -53,7 +54,12 @@ public sealed class PokerTable
     public int SmallBlind { get; } = Limits.SmallBlind;
     public int BigBlind { get; } = Limits.BigBlind;
 
-    public PokerTable(Random? rng = null) => _rng = rng ?? new Random();
+    /// <param name="shuffle">
+    /// For tests that need a repeatable deck. Leave it out in a real game: the default is a cryptographic shuffle,
+    /// so the cards seen so far say nothing about the ones to come.
+    /// </param>
+    public PokerTable(Action<int[]>? shuffle = null) =>
+        _shuffle = shuffle ?? (deck => RandomNumberGenerator.Shuffle<int>(deck));
 
     public int TotalPot => Pot + Seats.Sum(s => s.Bet);
 
@@ -114,7 +120,8 @@ public sealed class PokerTable
 
         events.Add(new GameEvent { Type = "button", Seat = Button, DurationMs = 600, Text = $"Hand #{HandNumber}. {Seats[Button].Name} has the dealer button.", LogKind = "hand" });
 
-        _deck = Enumerable.Range(0, 52).OrderBy(_ => _rng.Next()).ToArray();
+        _deck = Enumerable.Range(0, 52).ToArray();
+        _shuffle(_deck);
         _deckPos = 0;
         events.Add(new GameEvent { Type = "shuffle", DurationMs = ShuffleMs, Text = "The dealer shuffles the deck.", LogKind = "dealer" });
 
@@ -224,6 +231,10 @@ public sealed class PokerTable
                 });
                 break;
             }
+
+            default:
+                // the number comes straight from the client, so it can be anything
+                return (null, "That's not a move you can make.");
         }
         s.Acted = true;
         Advance(events, startOfHand: false);

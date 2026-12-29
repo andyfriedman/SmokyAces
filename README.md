@@ -33,6 +33,8 @@ last player with chips wins. The host can then press *Play Again*.
 
 ## How it works
 
+The full design is in [docs/DESIGN.md](docs/DESIGN.md).
+
 ```
 src/SmokyAces.Contracts   shared DTOs: hub names, TableView, GameEvent, Frame
 src/SmokyAces.Engine      pure poker rules: hand evaluator, betting rounds, side pots, bot AI (no I/O, unit tested)
